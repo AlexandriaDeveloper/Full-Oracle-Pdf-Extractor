@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Infrastructure/Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClientSource Include="../Client/src/**/*;../Client/build.mjs;../Client/package*.json;../Client/tsconfig.json" />
+  </ItemGroup>
+  <Target Name="BuildClient" BeforeTargets="PrepareForBuild" Inputs="@(ClientSource)" Outputs="wwwroot/main.js;wwwroot/index.html;wwwroot/styles.css;wwwroot/icons.svg;wwwroot/arabic.woff2;wwwroot/latin.woff2">
+    <Exec WorkingDirectory="../Client" Command="npm ci" Condition="!Exists('../Client/node_modules/.bin/ngc.cmd') And !Exists('../Client/node_modules/.bin/ngc')" />
+    <Exec WorkingDirectory="../Client" Command="npm run build" />
+    <ItemGroup>
+      <Content Remove="wwwroot/**/*" />
+      <Content Include="wwwroot/**/*" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

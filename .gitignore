@@ -1,0 +1,71 @@
+# Local payroll data, saved rules, source documents and exports
+/data/
+/PDF-Examples/
+/pdf-index.html
+/uploads/
+/exports/
+/backups/
+*.[pP][dD][fF]
+*.[xX][lL][sS]
+*.[xX][lL][sS][xXmMbB]
+*.[cC][sS][vV]
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+*.bak
+
+# .NET build, publish and test output
+bin/
+obj/
+artifacts/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Angular and Node (Client/src and package-lock.json are source files)
+node_modules/
+/Client/compiled/
+/Client/dist/
+/Client/.angular/
+/Client/coverage/
+/Web/wwwroot/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+appsettings.Local.json
+appsettings.*.Local.json
+*.pfx
+*.p12
+*.key
+
+# Local tools, logs and temporary files
+/tmp/
+*.tmp
+*.log
+.vs/
+.idea/
+*.user
+*.suo
+*.pubxml.user
+.DS_Store
+Thumbs.db
+Desktop.ini
