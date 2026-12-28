@@ -1,3 +1,4 @@
+import { TreeBuilder } from "./tree-builder";
 import { Component, computed, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { LedgerRule, norm } from "./model";
@@ -7,9 +8,12 @@ import { predictor } from "./account-match";
 
 @Component({
   selector: "ledger-view",
-  imports: [FormsModule, Modal],
+  imports: [FormsModule, Modal, TreeBuilder],
   template: `
     @if (ledger(); as d) {
+      @if (building()) {
+        <tree-builder (close)="building.set(false)" (review)="review($event)" />
+      } @else {
       <div class="accounts">
         <section class="panel pad tree">
           <h2>الدليل المحاسبي</h2>
@@ -22,6 +26,7 @@ import { predictor } from "./account-match";
           }
         </section>
         <section class="panel pad">
+          <button class="primary" [disabled]="!!w.busy()" (click)="building.set(true)">بناء الشجرة دفعة واحدة</button>
           <h2>بنود التقارير والأسماء البديلة</h2>
           <p>مرجع محلي من FacultyMedicineHR · {{ d.rules.length }} بندًا · {{ aliases() }} اسمًا بديلًا</p>
           <div class="tabs">
@@ -47,6 +52,7 @@ import { predictor } from "./account-match";
           </div>
         </section>
       </div>
+      }
       @if (selected(); as r) {
         <modal-box [title]="r.name" (close)="selected.set(null)">
           <p>{{ r.section }} · كود أوراكل <bdi>{{ r.code || "غير مسجل" }}</bdi></p>
@@ -85,6 +91,7 @@ import { predictor } from "./account-match";
 })
 export class LedgerView {
   w = inject(Workspace);
+  building = signal(false);
   ledger = computed(() => this.w.rules().ledger);
   prefix = signal("");
   query = signal("");
@@ -117,6 +124,14 @@ export class LedgerView {
     this.prefix.set(code);
     this.pending.set(pending);
     this.query.set("");
+  }
+  review(id:number) {
+    const rule = this.ledger()!.rules.find(r=>r.id===id);
+    if (!rule) return;
+    this.building.set(false);
+    this.filter("");
+    this.query.set(rule.name);
+    this.edit(rule,"");
   }
   edit(rule:LedgerRule, path:string) {
     this.path = path;

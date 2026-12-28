@@ -167,6 +167,28 @@ try
     var afterImport = store.Load();
     Check(afterImport.Ledger!.Links[10] == bind.Path && afterImport.Ledger.Rules[1].AccountId == 2 &&
         afterImport.Map.SequenceEqual(beforeImport.Map) && afterImport.Nodes.SequenceEqual(beforeImport.Nodes), "SQL ledger isolation");
+    var batchVersion = afterImport.Version;
+    Reject<InvalidChange>(() => imported.Build(new(batchVersion, [new(13,path),new(10,path)])));
+    Check(store.Load().Version == batchVersion && !imported.Current.Ledger!.Links.ContainsKey(13), "atomic batch rejection");
+    Reject<InvalidChange>(() => imported.Build(new(batchVersion, [new(13,"الاستحقاقات")])));
+    Reject<InvalidChange>(() => imported.Build(new(batchVersion, [new(13,path),new(13,path)])));
+    var built = imported.Build(new(batchVersion, [new(13,path)]));
+    Check(built.Version == batchVersion + 1 && built.Ledger!.Links[13] == path + " / خدمة أخرى" &&
+        store.Load().Codes![path + " / خدمة أخرى"] == "00100" && built.Map.SequenceEqual(afterImport.Map), "batch create and bind");
+    Reject<StaleVersion>(() => imported.Build(new(batchVersion,[new(13,path)])));
+    var evidence = new Row("فردي","الاستقطاعات","00100","خدمة أخرى","0",1,1);
+    var sampleTree = afterImport with { Map = new Dictionary<string,string> { [evidence.Key] = path + " / سيجنال" } };
+    var preview = AccountService.Preview(sampleTree);
+    Check(preview.Single(r => r.Id == 13).Target == path + " / سيجنال" &&
+        preview.All(r => r.Id != 10), "existing approved links and exact evidence");
+    Check(AccountService.Preview(sampleTree with { Rejected = [evidence.Key] }).Single(p=>p.Id==13).Review, "rejected item excluded");
+    var dual = sampleTree;
+    var applied = dual.ApplyBatch(new(dual.Version,[new(13,null),new(11,"الاستحقاقات")]),AccountService.Preview(dual));
+    Check(applied.Version == dual.Version + 1 && applied.Ledger!.Links[13] == path + " / سيجنال" &&
+        applied.Ledger.Links[11] == "الاستحقاقات / معلق", "mixed link and create in one version");
+    var conflicting = evidence with { Kind = "إجماليات" };
+    var ambiguous = sampleTree with { Map = new Dictionary<string,string>(sampleTree.Map) { [conflicting.Key] = path + " / اتصالات جروب" } };
+    Check(AccountService.Preview(ambiguous).Single(r => r.Id == 13).Review, "conflicting paths need review");
     Console.WriteLine("Ledger import and binding passed.");
 
     var db = new SqlFormRepository(connection);

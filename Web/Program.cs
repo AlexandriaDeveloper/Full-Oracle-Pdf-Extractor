@@ -170,6 +170,12 @@ static WebApplication CreateApp(string[] args)
             || !path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return Results.NotFound();
         return Results.File(path, "application/pdf", enableRangeProcessing: true);
     });
+    app.MapGet("/ledger/preview", () =>
+    {
+        var state = Accounts().Current;
+        return Results.Json(new { state.Version, proposals = AccountService.Preview(state) });
+    });
+    app.MapPost("/ledger/build", (TreeBatch batch) => Results.Json(Accounts().Build(batch)));
     app.MapPost("/change", IResult (Change input) =>
     {
 

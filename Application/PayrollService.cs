@@ -61,6 +61,34 @@ public sealed class AccountService(IAccountStore store)
 {
     private readonly object gate = new();
     public AccountTree Current { get; private set; } = store.Load();
+    public static TreeProposal[] Preview(AccountTree tree)
+    {
+        var evidence = new List<ApprovedItem>();
+        foreach (var (key, path) in tree.Map)
+        {
+            var fields = System.Text.Json.JsonSerializer.Deserialize<string[]>(key);
+            if (fields is [_, var section, var code, var name])
+                evidence.Add(new(section, code, name, path));
+        }
+        var rejected = new List<(string Section, string Code, string Name)>();
+        foreach (var key in tree.Rejected ?? [])
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize<string[]>(key) is [_, var section, var code, var name])
+                rejected.Add((section,code,name));
+        }
+        return tree.Propose(evidence.ToArray(), rejected);
+    }
+
+    public AccountTree Build(TreeBatch batch)
+    {
+        lock (gate)
+        {
+            var next = Current.ApplyBatch(batch, Preview(Current));
+            store.Save(next);
+            return Current = next;
+        }
+    }
+
     public AccountTree Change(Change edit, Inventory source)
     {
         lock (gate)

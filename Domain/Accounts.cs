@@ -12,7 +12,7 @@ public record AccountKey(string Section, string Key, bool HasCode = true)
         return this with { Section = section };
     }
 }
-public record AccountTree(IReadOnlyList<string> Nodes, IReadOnlyDictionary<string, string> Map, int Version,
+public partial record AccountTree(IReadOnlyList<string> Nodes, IReadOnlyDictionary<string, string> Map, int Version,
     IReadOnlyDictionary<string, string>? Codes = null, IReadOnlyList<string>? Rejected = null, Ledger? Ledger = null)
 {
     public AccountTree BindLedger(int version, int? ruleId, string path, int? accountId = null)
