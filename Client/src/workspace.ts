@@ -1,12 +1,25 @@
 import { Injectable, signal, computed } from "@angular/core";
 import { Batch, FormInfo, RuleRow, Rules } from "./model";
 export type UploadRole = "combined" | "statement" | "detail" | "cover";
-type View = "archive" | "trash" | "upload" | "results" | "accounts";
+type View =
+  | "colleges"
+  | "departments"
+  | "employees"
+  | "compare"
+  | "archive"
+  | "trash"
+  | "upload"
+  | "results"
+  | "accounts";
 @Injectable({ providedIn: "root" })
 export class Workspace {
+  employeeSeed: { name: string; code: string; nid: string | null } | null =
+    null;
   view = signal<View>("archive");
+  archiveUnavailable = signal(false);
   saved = signal<FormInfo[]>([]);
   batch = signal<Batch | null>(null);
+  reviewUpload = signal<string | null>(null);
   examples = signal<Batch | null>(null);
   rules = signal<Rules>({ map: {}, nodes: [], version: 0 });
   attachments = signal<{ file: File; role: UploadRole }[]>([]);
@@ -39,8 +52,8 @@ export class Workspace {
     if (!res.ok)
       throw Error(
         res.status === 409
-          ? "تغيّرت البيانات. أعد فتح الاستمارة أو حدّث الصفحة."
-          : res.status === 422
+          ? "تغيّرت البيانات. أعد فتح السجل أو حدّث الصفحة قبل التعديل."
+          : res.status === 422 || res.status === 503
             ? await res.text()
             : res.status === 410
               ? "انتهت جلسة الربط. أعد فتح الاستمارة."
@@ -68,7 +81,13 @@ export class Workspace {
     }
   }
   async refresh() {
-    this.saved.set(await this.request<FormInfo[]>("/forms"));
+    try {
+      this.saved.set(await this.request<FormInfo[]>("/forms"));
+      this.archiveUnavailable.set(false);
+    } catch (e) {
+      this.archiveUnavailable.set(true);
+      throw e;
+    }
   }
   init() {
     return this.run("تحميل السجل", async () => {
@@ -80,6 +99,7 @@ export class Workspace {
   }
   go(view: View) {
     this.error.set("");
+    if (view !== "employees") this.employeeSeed = null;
     this.view.set(view);
     window.scrollTo(0, 0);
   }
@@ -155,6 +175,7 @@ export class Workspace {
     const a = d.inventory.analysis;
     a.sheets ??= [];
     a.warnings ??= [];
+    this.reviewUpload.set(files.length ? d.id ?? null : null);
     this.batch.set(d);
     this.rules.set(d.state);
     this.go("results");
@@ -232,8 +253,11 @@ export class Workspace {
     path: string,
     name: string,
     analysis?: string,
-    decision?: "accept" | "reject" | "restore",
+    decision?: "accept" | "reject" | "restore" | "code" | "ledger",
     code?: string,
+    classification?: string,
+    ledgerRuleId?: number,
+    ledgerAccountId?: number,
   ) {
     return this.run("حفظ الربط", async () => {
       const rules = await this.request<Rules>("/change", {
@@ -245,6 +269,9 @@ export class Workspace {
           name,
           analysis,
           decision,
+          classification,
+          ledgerRuleId,
+          ledgerAccountId,
           code,
           version: this.rules().version,
         }),

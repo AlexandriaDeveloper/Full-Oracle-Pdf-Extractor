@@ -11,9 +11,5 @@ if not errorlevel 1 (
   if not defined NO_BROWSER start "" "%APP_URL%"
   exit /b 0
 )
-if not exist data\inventory.json (
-  python scan.py
-  if errorlevel 1 exit /b 1
-)
 echo %APP_URL%
 dotnet run --project Web --configuration Release

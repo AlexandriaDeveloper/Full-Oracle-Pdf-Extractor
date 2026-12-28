@@ -1,6 +1,6 @@
 // Build a local XLSX download. User-supplied fields are always inline strings;
 // amounts stay in integer piastres until serialization.
-export const exportEmployees = (() => {
+export const { exportEmployees, exportComparison } = (() => {
   const xml = (s) =>
     String(s)
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
@@ -365,7 +365,35 @@ export const exportEmployees = (() => {
     );
     return archive(parts);
   }
-  return async function (people) {
+  async function exportComparison(before, after, rows) {
+    const columns = [
+      ["الحالة", 18, 0],
+      ["الموظف", 40, 0],
+      ["الكود", 18, 0],
+      ["الرقم القومي", 24, 0],
+      ["المصدر", 22, 0],
+      ["ملاحظات", 38, 0],
+      ["قبل", 22, 1],
+      ["بعد", 22, 2],
+      ["الفرق", 21, 3, true],
+    ];
+    const groups = [
+      ["مقارنة الصرفيات", 0, 5],
+      [before, 6, 6],
+      [after, 7, 7],
+      ["التغير", 8, 8],
+    ];
+    const blob = await workbook([{ name: "الفروق", columns, rows, groups }]);
+    const a = document.createElement("a"),
+      url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = "مقارنة الصرفيات.xlsx";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function exportEmployees(people) {
     const sections = ["الاستحقاقات", "الاستقطاعات"];
     const buckets = [new Map(), new Map()];
     let skipped = 0;
@@ -440,5 +468,6 @@ export const exportEmployees = (() => {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return skipped;
-  };
+  }
+  return { exportEmployees, exportComparison };
 })();

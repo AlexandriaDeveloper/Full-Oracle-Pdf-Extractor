@@ -80,6 +80,7 @@ const cents = (n: Money) =>
           } @else {
             بدون كافر محدد
           }
+          <button (click)="openEmployee()"><ico name="Users"/>الملف الوظيفي</button>
           @if (w.form()) {
             <button (click)="edit()">
               <ico name="Pencil" />تعديل بيانات الموظف والبنود
@@ -138,8 +139,7 @@ const cents = (n: Money) =>
                       target="_blank"
                       rel="noopener"
                       [href]="w.urls[item.doc] + '#page=' + item.page"
-                      >{{ item.label }}</a
-                    ><small>{{ item.code }}</small
+                      >{{ item.label }}</a><small>{{ item.code }} {{ item.account }}</small
                     ><bdi>{{ money(item.amount) }}</bdi>
                   </div>
                 } @empty {
@@ -175,6 +175,16 @@ export class Payment {
   index = input.required<number>();
   close = output<void>();
   cover = output<number>();
+  openEmployee() {
+    const p = this.row();
+    this.w.employeeSeed = {
+      name: p.name,
+      code: p.pay || "",
+      nid: p.nid || null,
+    };
+    this.close.emit();
+    this.w.go("employees");
+  }
   row = computed(() => this.w.result()!.people[this.index()]);
   money = amount;
   editing = signal(false);
@@ -193,6 +203,8 @@ export class Payment {
   );
   blocks = computed(() => {
     const r = this.row();
+    const links = new Map((this.w.batch()?.inventory.rows ?? []).map(row =>
+      [JSON.stringify([row.kind, row.section, row.code, row.label]), this.w.rules().map[row.key]]));
     const section = (title: string, list: Item[], sheet = false) => {
       const shown = list.filter((i) => i.amount != null && i.amount !== 0);
       const titles = new Set([
@@ -206,7 +218,9 @@ export class Payment {
         deduct: sheet ? r.sheetDeduct : r.deduct,
         groups: [...titles].map((title) => ({
           title,
-          items: shown.filter((i) => i.section === title),
+          items: shown.filter((i) => i.section === title).map(i => ({
+            ...i, account: links.get(JSON.stringify([list === r.items ? "فردي" : "كشف صرف", i.section, i.code || "", i.label])),
+          })),
         })),
       };
     };

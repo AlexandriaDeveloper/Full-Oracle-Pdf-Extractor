@@ -1,7 +1,8 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import { financialSections, predictor, suggestParent, referenceMatch } from "./account-match";
+import { Component, computed, effect, inject, signal, untracked } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Workspace } from "./workspace";
-import { RuleRow, norm } from "./model";
+import { RuleRow } from "./model";
 import { Icon, Modal } from "./ui";
 
 type Candidate = { r: RuleRow; i: number };
@@ -9,7 +10,7 @@ type Candidate = { r: RuleRow; i: number };
   selector: "account-suggestions",
   imports: [FormsModule, Modal, Icon],
   template: `
-    @if (pending().length || ignored().length) {
+    @if (pending().length || ignored().length || linked()) {
       <section class="panel suggestion">
         <div class="symbol mint"><ico name="ListTree" /></div>
         <div>
@@ -21,6 +22,7 @@ type Candidate = { r: RuleRow; i: number };
                 : "تمت مراجعة كل الاقتراحات"
             }}
           </p>
+          <p>مرتبط بالقواعد المحفوظة {{ linked() }} · مقترح للربط {{ suggested() }} · للإضافة أو الاختيار اليدوي {{ pending().length - suggested() }}</p>
         </div>
         <div class="inline">
           @if (ignored().length) {
@@ -39,7 +41,7 @@ type Candidate = { r: RuleRow; i: number };
     @if (selected(); as x) {
       @let r = x.r;
       <modal-box
-        [title]="rejected() ? 'الاقتراحات المرفوضة' : 'مراجعة بند من الملف'"
+        [title]="rejected() ? 'الاقتراحات المرفوضة' : 'بند غير مرتبط بشجرة الحسابات'"
         (close)="close()"
       >
         <label
@@ -51,20 +53,20 @@ type Candidate = { r: RuleRow; i: number };
           >
             @for (entry of queue(); track entry.i) {
               <option [ngValue]="entry.i">
-                {{ entry.r.label }} · {{ entry.r.code }} ·
+                {{ entry.r.label }} · {{ entry.r.code || "بدون كود" }} ·
                 {{ entry.r.section }} · {{ entry.r.kind }}
               </option>
             }
           </select></label
         >
         <div class="notice">
-          <b>{{ r.label }}</b> · <bdi>{{ r.code }}</bdi> · {{ r.section }} ·
+          <b>{{ r.label }}</b> · <bdi>{{ r.code || "بدون كود" }}</bdi> · {{ r.section }} ·
           {{ r.kind }} · مرات الظهور {{ r.count }}
           <a
-            [href]="w.urls[+r.source] + '#page=' + r.page"
+            [href]="w.urls[+r.source] + (r.kind === 'Excel' ? '' : '#page=' + r.page)"
             target="_blank"
             rel="noopener"
-            >فتح المصدر ص {{ r.page }}</a
+            >{{ r.kind === 'Excel' ? 'فتح ملف Excel' : 'فتح المصدر ص ' + r.page }}</a
           >
         </div>
         @if (rejected()) {
@@ -77,6 +79,26 @@ type Candidate = { r: RuleRow; i: number };
             إعادة للمراجعة
           </button>
         } @else {
+          <label>طبيعة البند
+            <select aria-label="طبيعة البند" [ngModel]="section()" (ngModelChange)="choose($event)"
+              [disabled]="known(r) || !!w.busy()">
+              <option value="">اختر مستحق أو مستقطع</option>
+              <option value="الاستحقاقات">مستحق</option>
+              <option value="الاستقطاعات">مستقطع</option>
+            </select>
+          </label>
+          @if (!section()) {
+            <p class="notice">القسم غير واضح في التقرير. راجع المصدر واختر طبيعة البند لتحديد مكانه في الشجرة.</p>
+          } @else {
+          @if (reference; as ref) {
+            <p class="notice">الحساب المحاسبي المقترح · <bdi>{{ ref.account.code }}</bdi> · {{ ref.account.name }}
+              <br>اسم البند بالدليل · {{ ref.rule.name }}
+              @if (!ref.sameNature) { <br>تختلف طبيعة الاسم البديل. احتفظ بالأثر الرجعي أو المستبعد كبند مستقل. }
+            </p>
+          }
+          @if (proposal) {
+            <p class="notice">الربط المقترح · {{ proposal }}. راجعه قبل التأكيد.</p>
+          }
           <div class="tabs">
             <button [class.selected]="!link" (click)="link = false">
               إضافة للشجرة
@@ -102,18 +124,21 @@ type Candidate = { r: RuleRow; i: number };
             >
           } @else {
             <label
-              >الفرع الأب<select [(ngModel)]="parent">
+              >الفرع الأب<select aria-label="الفرع الأب" [(ngModel)]="parent">
                 @for (p of parents(); track p) {
-                  <option [value]="p">{{ p }}</option>
+                  <option [value]="p">{{ p === section() ? p + " · مباشرة بدون فرع" : p }}</option>
                 }
               </select></label
             >
+            @if (folder && parent === folder.path) {
+              <p class="notice">فرع مقترح · {{ folder.reason }}. يمكنك تغييره قبل الحفظ.</p>
+            }
             <div class="pair">
               <label
                 >اسم البند<input maxlength="120" [(ngModel)]="name"
               /></label>
               <label
-                >كود البند<input
+                >كود البند {{ r.code ? "" : "(اختياري)" }}<input
                   dir="ltr"
                   inputmode="numeric"
                   maxlength="32"
@@ -133,6 +158,7 @@ type Candidate = { r: RuleRow; i: number };
               </p>
             }
           }
+          }
           <p>
             يُحفظ القرار لنفس الاسم والكود والقسم ونوع التقرير في الملفات
             القادمة. لن يتغير الملف الأصلي. يمكنك التراجع عن الرفض من
@@ -142,10 +168,10 @@ type Candidate = { r: RuleRow; i: number };
             <button
               class="primary"
               [disabled]="
-                !!w.busy() ||
+                !!w.busy() || !section() ||
                 (link
                   ? !target
-                  : !name.trim() || !code.trim() || !parent || duplicate())
+                  : !name.trim() || (!!r.code && !code.trim()) || !parent || duplicate())
               "
               (click)="save(x, link ? 'link' : 'accept')"
             >
@@ -202,20 +228,40 @@ type Candidate = { r: RuleRow; i: number };
 })
 export class Suggestions {
   w = inject(Workspace);
+  section = signal("");
+  proposal = "";
+  reference: ReturnType<typeof referenceMatch> = null;
+  folder: ReturnType<typeof suggestParent> = null;
+  constructor() {
+    effect(() => {
+      const id = this.w.reviewUpload();
+      if (!id || this.w.busy() || id !== this.w.batch()?.id) return;
+      this.w.reviewUpload.set(null);
+      untracked(() => {
+        if (this.pending().length) this.start(false);
+      });
+    });
+  }
+  known(r: RuleRow) {
+    return financialSections.includes(r.section);
+  }
+  predict = computed(() => predictor(this.w.rules()));
+  linked = computed(() => (this.w.batch()?.inventory.rows ?? []).filter(r => this.w.rules().map[r.key]).length);
+  suggested = computed(() => this.pending().filter(x => x.proposal).length);
   candidates = computed(() => {
     const rules = this.w.rules(),
       rejected = new Set(rules.rejected ?? []);
     return (this.w.batch()?.inventory.rows ?? [])
-      .map((r, i) => ({ r, i, ignored: rejected.has(r.key) }))
-      .filter((x) => !rules.map[x.r.key] && rules.nodes.includes(x.r.section));
+      .map((r, i) => ({ r, i, ignored: rejected.has(r.key), proposal: this.predict()(r) }))
+      .filter((x) => !rules.map[x.r.key]);
   });
-  pending = computed(() => this.candidates().filter((x) => !x.ignored));
+  pending = computed(() => this.candidates().filter((x) => !x.ignored).sort((a,b) => Number(!!b.proposal) - Number(!!a.proposal)));
   ignored = computed(() => this.candidates().filter((x) => x.ignored));
   rejected = signal(false);
   queue = computed(() => (this.rejected() ? this.ignored() : this.pending()));
   selected = signal<Candidate | null>(null);
   paths = computed(() => {
-    const root = this.selected()?.r.section;
+    const root = this.section();
     return this.w
       .rules()
       .nodes.filter((p) => p === root || p.startsWith(root + " / "));
@@ -223,14 +269,14 @@ export class Suggestions {
   leaves = computed(() =>
     this.paths().filter(
       (p) =>
-        p !== this.selected()?.r.section &&
+        p !== this.section() &&
         !this.paths().some((n) => n.startsWith(p + " / ")),
     ),
   );
   parents = computed(() => {
     const rules = this.w.rules(),
-      mapped = new Set(Object.values(rules.map));
-    return this.paths().filter((p) => !mapped.has(p) && !rules.codes?.[p]);
+      mapped = new Set([...Object.values(rules.map), ...Object.values(rules.ledger?.links ?? {})]);
+    return this.paths().filter((p) => !mapped.has(p));
   });
   name = "";
   code = "";
@@ -268,11 +314,17 @@ export class Suggestions {
     const r = x.r;
     this.name = r.label;
     this.code = r.code;
-    this.parent = r.section;
-    const matches = this.leaves().filter(
-      (p) => norm(p.split(" / ").at(-1)!) === norm(r.label),
-    );
-    this.target = matches.length === 1 ? matches[0] : "";
+    this.choose(this.known(r) ? r.section : "");
+  }
+  choose(section: string) {
+    this.section.set(section);
+    const row = { ...this.selected()!.r, section };
+    this.reference = section ? referenceMatch(row,this.w.rules()) : null;
+    if (!row.code) this.code = this.reference?.account.code ?? "";
+    this.proposal = section ? this.predict()(row) : "";
+    this.folder = section ? suggestParent(row, this.w.rules(), this.parents(), this.w.batch()!.inventory.rows) : null;
+    this.parent = this.folder?.path ?? section;
+    this.target = this.proposal;
     this.link = !!this.target;
   }
   async save(x: Candidate, action: "reject" | "restore" | "accept" | "link") {
@@ -284,6 +336,7 @@ export class Suggestions {
       this.w.batch()!.id,
       action === "link" ? undefined : action,
       this.cleanCode(),
+      action === "accept" || action === "link" ? this.section() : undefined,
     );
     if (ok) this.pick((this.queue()[pos] ?? this.queue()[0])?.i);
   }

@@ -4,7 +4,7 @@ using Daftar.Domain;
 namespace Daftar.Application;
 
 public record FormInput(string Name, string Reviewer, string[] Files);
-public record Change(int Index, string Path, string? Name, int Version, Guid? Analysis = null, string? Decision = null, string? Code = null);
+public record Change(int Index, string Path, string? Name, int Version, Guid? Analysis = null, string? Decision = null, string? Code = null, string? Classification = null, int? LedgerRuleId = null, int? LedgerAccountId = null);
 public record Attachment(string Name, byte[] Bytes);
 public record Upload(byte[] Bytes, int[] Sizes, string Columns);
 public record Inventory(int Files, int Pages, int Detail, Row[] Rows, Dictionary<string, int>? Types = null, JsonElement? Analysis = null);

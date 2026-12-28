@@ -70,12 +70,16 @@ public sealed class AccountService(IAccountStore store)
             {
                 if (edit.Index < 0 || edit.Index >= source.Rows.Length) throw new InvalidChange("البند غير موجود.");
                 var r = source.Rows[edit.Index];
-                key = new AccountKey(r.Section, r.Key);
+                key = new AccountKey(r.Section, r.Key, !string.IsNullOrWhiteSpace(r.Code)).Classify(edit.Classification);
             }
-            var next = edit.Decision is null
-                ? Current.Revise(edit.Version, edit.Path, edit.Name, key)
-                : Current.Decide(edit.Version, key ?? throw new InvalidChange("اختر بندًا من الملف."),
-                    edit.Decision, edit.Path, edit.Name, edit.Code);
+            var next = edit.Decision switch
+            {
+                "ledger" when key is null => Current.BindLedger(edit.Version, edit.LedgerRuleId, edit.Path, edit.LedgerAccountId),
+                "code" when key is null => Current.ChangeCode(edit.Version, edit.Path, edit.Code),
+                null => Current.Revise(edit.Version, edit.Path, edit.Name, key, edit.Code),
+                _ => Current.Decide(edit.Version, key ?? throw new InvalidChange("اختر بندًا من الملف."),
+                    edit.Decision, edit.Path, edit.Name, edit.Code)
+            };
             store.Save(next);
             return Current = next;
         }

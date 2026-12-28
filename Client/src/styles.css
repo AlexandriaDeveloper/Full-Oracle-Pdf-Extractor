@@ -548,7 +548,23 @@ label select {
   max-height: 80vh;
   overflow: auto;
 }
+.tree-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid #e5edf1;
+  padding-block: 5px;
+}
+.tree-entry .code-button {
+  font-size: 12px;
+  padding: 4px 7px;
+  margin-inline-start: auto;
+  color: var(--accent);
+}
 .tree-node {
+  flex: 1 1 115px;
+  overflow-wrap: anywhere;
   display: flex;
   justify-content: start;
   border: none;

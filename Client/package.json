@@ -2,6 +2,8 @@
   "name": "daftar-client",
   "private": true,
   "scripts": {
+    "test:suggestions": "node test-suggestions.mjs",
+    "test:compare": "node test-comparison.mjs",
     "build": "ngc -p tsconfig.json && node build.mjs"
   },
   "dependencies": {

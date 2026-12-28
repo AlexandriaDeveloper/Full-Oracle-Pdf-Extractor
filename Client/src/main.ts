@@ -1,3 +1,6 @@
+import { OrganizationPage } from "./organization";
+import { EmployeeDirectory } from "./employees";
+import { CompareView } from "./compare-view";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { Component, inject, signal } from "@angular/core";
 import { Archive, Upload, FormActions } from "./forms";
@@ -7,7 +10,17 @@ import { Icon } from "./ui";
 import { Workspace } from "./workspace";
 @Component({
   selector: "app-root",
-  imports: [Archive, Upload, Reports, Accounts, Icon, FormActions],
+  imports: [
+    OrganizationPage,
+    EmployeeDirectory,
+    CompareView,
+    Archive,
+    Upload,
+    Reports,
+    Accounts,
+    Icon,
+    FormActions,
+  ],
   template: `
     <div class="shell">
       <aside [class.open]="menu()">
@@ -25,7 +38,7 @@ import { Workspace } from "./workspace";
               >
                 <ico [name]="item.icon" />{{ item.text }}
                 @if (item.key === "archive") {
-                  <b>{{ activeCount() }}</b>
+                  <b>{{ w.archiveUnavailable() ? "—" : activeCount() }}</b>
                 }
               </button>
             }
@@ -33,7 +46,7 @@ import { Workspace } from "./workspace";
         </nav>
         <div class="local">
           <ico name="Database" />
-          <div>قاعدة بيانات محلية<small>على هذا الجهاز</small></div>
+          <div>SQL Server<small>على هذا الجهاز</small></div>
         </div>
       </aside>
       @if (menu()) {
@@ -58,28 +71,57 @@ import { Workspace } from "./workspace";
               }}<button (click)="w.error.set('')">إغلاق</button>
             </div>
           }
-          @switch (w.view()) {
-            @case ("archive") {
-              <form-list (manage)="actions.show($event.form, $event.action)" />
-            }
-            @case ("trash") {
-              <form-list
-                [trash]="true"
-                (manage)="actions.show($event.form, $event.action)"
-              />
-            }
-            @case ("upload") {
-              <upload-form />
-            }
-            @case ("results") {
-              @if (w.batch()) {
-                <reports-view
+          @if (
+            w.archiveUnavailable() &&
+            (w.view() === "archive" || w.view() === "trash")
+          ) {
+            <section class="panel pad">
+              <h2>السجل غير متاح حاليًا</h2>
+              <p>يمكنك مقارنة ملفاتك مباشرة دون حفظها.</p>
+              <div class="actions">
+                <button class="primary" (click)="navigate('compare')">
+                  فتح المقارنة</button
+                ><button (click)="w.init()">إعادة الاتصال</button>
+              </div>
+            </section>
+          } @else {
+            @switch (w.view()) {
+              @case ("archive") {
+                <form-list
                   (manage)="actions.show($event.form, $event.action)"
                 />
               }
-            }
-            @case ("accounts") {
-              <account-tree />
+              @case ("trash") {
+                <form-list
+                  [trash]="true"
+                  (manage)="actions.show($event.form, $event.action)"
+                />
+              }
+              @case ("upload") {
+                <upload-form />
+              }
+              @case ("results") {
+                @if (w.batch()) {
+                  <reports-view
+                    (manage)="actions.show($event.form, $event.action)"
+                  />
+                }
+              }
+              @case ("colleges") {
+                <organization-page />
+              }
+              @case ("departments") {
+                <organization-page [departments]="true" />
+              }
+              @case ("employees") {
+                <employee-directory />
+              }
+              @case ("compare") {
+                <compare-view />
+              }
+              @case ("accounts") {
+                <account-tree />
+              }
             }
           }
         </main>
@@ -105,6 +147,10 @@ class App {
     { key: "archive", text: "سجل الاستمارات", icon: "Archive" },
     { key: "upload", text: "استمارة جديدة", icon: "FilePlus2" },
     { key: "results", text: "نتائج التحليل", icon: "ChartColumn" },
+    { key: "employees", text: "ملفات الموظفين", icon: "Users" },
+    { key: "colleges", text: "الكليات", icon: "Building2" },
+    { key: "departments", text: "الأقسام", icon: "Layers3" },
+    { key: "compare", text: "مقارنة الملفات", icon: "ArrowUpDown" },
     { key: "accounts", text: "دليل البنود والربط", icon: "ListTree" },
     { key: "trash", text: "المحذوفات", icon: "Trash2" },
   ] as const;

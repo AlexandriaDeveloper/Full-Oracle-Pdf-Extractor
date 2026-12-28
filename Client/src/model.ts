@@ -65,7 +65,18 @@ export interface RuleRow {
   page: number;
   source: string;
 }
+export interface LedgerAccount {
+  id: number; code: string; name: string; parentId: number | null;
+}
+export interface LedgerRule {
+  id: number; name: string; code: string | null; section: string;
+  accountId: number | null; aliases: string[];
+}
+export interface Ledger {
+  accounts: LedgerAccount[]; rules: LedgerRule[]; links: Record<number,string>;
+}
 export interface Rules {
+  ledger?: Ledger | null;
   version: number;
   nodes: string[];
   codes?: Record<string,string> | null;
@@ -73,6 +84,7 @@ export interface Rules {
   map: Record<string, string>;
 }
 export interface ExcelRow {
+  name?:string; nid?:string; code?:string; pay?:string;
   line: number;
   values: string[];
   person: number | null;

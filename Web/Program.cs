@@ -59,20 +59,27 @@ static WebApplication CreateApp(string[] args)
     builder.Services.AddMemoryCache();
 
     var root = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, ".."));
-    var data = Path.Combine(root, "data");
-    builder.Services.AddSingleton<IFormRepository>(_ => new SqliteFormRepository(Path.Combine(data, "forms.sqlite")));
-    builder.Services.AddSingleton<IAccountStore>(_ => new JsonAccountStore(Path.Combine(data, "rules.json")));
+    var connection = SqlServer.Local();
+    var store = new SqlAccountStore(connection);
+    builder.Services.AddSingleton<IFormRepository>(new SqlFormRepository(connection));
+    builder.Services.AddSingleton<IAccountStore>(store);
     builder.Services.AddSingleton<IReportReader>(_ => new PythonReportReader(root));
+    builder.Services.AddSingleton<IEmployeeRepository>(new SqlEmployeeRepository(connection));
+    builder.Services.AddSingleton<EmployeeService>();
     builder.Services.AddSingleton<PayrollService>();
     builder.Services.AddSingleton<AccountService>();
     var app = builder.Build();
     var archive = app.Services.GetRequiredService<PayrollService>();
-    var accounts = app.Services.GetRequiredService<AccountService>();
+    AccountService Accounts() => app.Services.GetRequiredService<AccountService>();
     var options = JsonSerializerOptions.Web;
-    var inventory = JsonSerializer.Deserialize<Inventory>(File.ReadAllText(Path.Combine(data, "inventory.json")), options)!;
+    var catalog = new Lazy<Inventory>(store.Examples, LazyThreadSafetyMode.PublicationOnly);
     app.Use(async (ctx, next) =>
     {
         try { await next(); }
+        catch (Microsoft.Data.SqlClient.SqlException) when (!ctx.Response.HasStarted)
+        {
+            await Results.Text("تعذر الاتصال بقاعدة SQL Server. مقارنة الملفات متاحة دون السجل.", statusCode: 503).ExecuteAsync(ctx);
+        }
         catch (StaleVersion) { ctx.Response.StatusCode = 409; }
         catch (InvalidChange e) { await Results.Text(e.Message, statusCode: 422).ExecuteAsync(ctx); }
     });
@@ -88,14 +95,20 @@ static WebApplication CreateApp(string[] args)
     });
     app.UseDefaultFiles();
     app.UseStaticFiles();
-    app.MapGet("/api", () => Results.Json(new { inventory, state = accounts.Current }));
+    app.MapGet("/api", () => Results.Json(new { inventory = catalog.Value, state = Accounts().Current }));
     var cache = app.Services.GetRequiredService<IMemoryCache>();
     IResult AnalysisResult(Inventory result, FormInfo? saved)
     {
+        result = AccountInventory.Expand(result);
         var id = Guid.NewGuid();
         cache.Set(id, result with { Analysis = null }, new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(30) });
-        return Results.Json(new { id, inventory = result, state = accounts.Current, saved });
+        return Results.Json(new { id, inventory = result, state = Accounts().Current, saved });
     }
+    app.MapGet("/organization", (EmployeeService staff) => staff.Catalog());
+    app.MapPost("/colleges", (UnitInput input, EmployeeService staff) => staff.AddCollege(input));
+    app.MapPost("/departments", (UnitInput input, EmployeeService staff) => staff.AddDepartment(input));
+    app.MapGet("/employees", (DateOnly date, EmployeeService staff) => staff.List(date));
+    app.MapPost("/employees", (EmployeeCommand command, EmployeeService staff) => staff.Save(command));
     app.MapGet("/forms", () => archive.List());
     app.MapGet("/forms/{id}", (string id) => archive.Read(id) is { } value ?
         AnalysisResult(value.Inventory, value.Info) : Results.NotFound());
@@ -110,6 +123,21 @@ static WebApplication CreateApp(string[] args)
             pdf ? null : file.Name, enableRangeProcessing: true);
     });
     app.MapPost("/forms/{id}", (string id, FormEdit edit) => { archive.Change(id, edit); return Results.Ok(); });
+    // A comparison input is never archived, linked or cached across files.
+    app.MapPost("/compare/read", async (HttpRequest request, CancellationToken token) =>
+    {
+        if (request.ContentType != "application/octet-stream" ||
+            request.ContentLength is not (> 4 and <= 26214400)) return Results.BadRequest();
+        var body = new byte[(int)request.ContentLength.Value];
+        await request.Body.ReadExactlyAsync(body, token);
+        try
+        {
+            var result = await archive.Analyze(new Upload(body, [body.Length], ""), null, token);
+            return Results.Json(result.Inventory.Analysis);
+        }
+        catch (InvalidDataException e) { return Results.Text(e.Message, statusCode: 422); }
+        catch (System.ComponentModel.Win32Exception) { return Results.Text("تعذر تشغيل Python على الخادم.", statusCode: 500); }
+    });
     app.MapPost("/analyze", async (HttpRequest request, CancellationToken token) =>
     {
         try
@@ -135,6 +163,7 @@ static WebApplication CreateApp(string[] args)
     });
     app.MapGet("/source/{index:int}", IResult (int index) =>
     {
+        var inventory = catalog.Value;
         if (index < 0 || index >= inventory.Rows.Length) return Results.NotFound();
         var path = Path.GetFullPath(inventory.Rows[index].Source, root);
         if (!path.StartsWith(Path.Combine(root, "PDF-Examples") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
@@ -144,10 +173,10 @@ static WebApplication CreateApp(string[] args)
     app.MapPost("/change", IResult (Change input) =>
     {
 
-        var current = inventory;
+        var current = catalog.Value;
         if (input.Analysis is Guid id && (!cache.TryGetValue<Inventory>(id, out current) || current is null))
             return Results.StatusCode(410);
-        return Results.Json(accounts.Change(input, current));
+        return Results.Json(Accounts().Change(input, current));
     });
     app.MapGet("/health", () => Results.Text(identity));
     return app;
